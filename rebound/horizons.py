@@ -37,10 +37,11 @@ def quote(text):
     return "'{}'".format(text)
 
 
-def api_request(name, datestart, dateend, plane):
+def api_request(name, datestart, dateend, plane, time_type):
     get_params = {
         "format": "text",
         "COMMAND": quote(name),
+        "TIME_TYPE": quote(time_type),
         "START_TIME": quote(str(datestart)),
         "STOP_TIME": quote(str(dateend)),
         "MAKE_EPHEM": quote("YES"),
@@ -79,7 +80,10 @@ def api_request(name, datestart, dateend, plane):
 
 
 def query_horizons_for_particle(name, mass_unit, m=None, x=None, y=None, z=None, vx=None, vy=None, vz=None, primary=None, a=None,
-                anom=None, e=None, omega=None, inc=None, Omega=None, MEAN=None, date=None, plane="ecliptic"):
+                anom=None, e=None, omega=None, inc=None, Omega=None, MEAN=None, date=None, plane="ecliptic", time_type="TDB"):
+    if time_type not in ["UT", "TDB", "TT"]:
+        raise AttributeError(
+            "Time Type must be either 'UT', 'TDB', or 'TT'. See Horizons for a definition of these time systems.")
     if plane not in ["ecliptic", "frame"]:
         raise AttributeError(
             "Reference plane needs to be either 'ecliptic' or 'frame'. See Horizons for a definition of these coordinate systems.")
@@ -118,7 +122,7 @@ def query_horizons_for_particle(name, mass_unit, m=None, x=None, y=None, z=None,
 
     print("Searching NASA Horizons for '{}'... ".format(name))
     idn = None
-    body = api_request(name, datestart, dateend, plane)
+    body = api_request(name, datestart, dateend, plane, time_type)
     made_choice = False
     if "Multiple major-bodies match string" in body:
         try:
@@ -130,7 +134,7 @@ def query_horizons_for_particle(name, mass_unit, m=None, x=None, y=None, z=None,
                 raise Exception("Error while trying to find object.")
 
         made_choice = True
-        body = api_request(idn, datestart, dateend, plane)
+        body = api_request(idn, datestart, dateend, plane, time_type)
     elif "Matching small-bodies" in body:
         for line in body.split("\n"):
             try:
@@ -143,7 +147,7 @@ def query_horizons_for_particle(name, mass_unit, m=None, x=None, y=None, z=None,
         if not idn:
             raise Exception("Error while trying to find object.")
         made_choice = True
-        body = api_request(idn, datestart, dateend, plane)
+        body = api_request(idn, datestart, dateend, plane, time_type)
 
     lines = body.split("$$SOE")[-1].split("\n")
     p = Particle()
