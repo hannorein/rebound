@@ -48,7 +48,7 @@
 static void reb_display_set_default_view(struct reb_simulation* const r, struct reb_display_settings* s){
     float  scale = 0.;
     // Need a scale for visualization
-    if (r->root_size==-1){  
+    if (!r->root_size){  
         scale = 0.;
         const struct reb_particle* p = r->particles;
         for (size_t i=0;i<r->N;i++){

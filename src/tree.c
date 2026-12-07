@@ -252,7 +252,7 @@ void reb_tree_delete(struct reb_simulation* const r){
 }
 
 void reb_tree_construct(struct reb_simulation* const r){
-    if (r->root_size<=0.0){
+    if (!r->root_size){
         reb_simulation_error(r,"Set root_size to a finite value to use a tree based gravity or collision solver.");
         return;
     }

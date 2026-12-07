@@ -117,7 +117,7 @@ int reb_particle_check_testparticles(struct reb_simulation* const r){
 
 
 int reb_get_rootbox_for_particle(const struct reb_simulation* const r, struct reb_particle pt){
-    if (r->root_size==-1) return 0;
+    if (!r->root_size) return 0;
     int i = ((int)floor((pt.x + r->root_size*(double)r->N_root_x/2.)/r->root_size)+r->N_root_x)%r->N_root_x;
     int j = ((int)floor((pt.y + r->root_size*(double)r->N_root_y/2.)/r->root_size)+r->N_root_y)%r->N_root_y;
     int k = ((int)floor((pt.z + r->root_size*(double)r->N_root_z/2.)/r->root_size)+r->N_root_z)%r->N_root_z;
