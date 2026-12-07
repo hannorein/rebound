@@ -240,7 +240,7 @@ struct reb_simulation {
     double  G;                      // Gravitational constant. Default: 1.
     double  softening;              // Gravitational softening. Default: 0.
     double  OMEGA;                  // Epicyclic frequency
-    double  OMEGAZ;                 // Epicyclic frequency in z direction (if not set, use OMEGA)
+    double  OMEGAZ;                 // Epicyclic frequency in z direction (if 0 then OMEGA is used as  OMEGAZ)
     double  dt;                     // Timestep. Default: 0.001.
     double  dt_last_done;           // Last successful timestep.
     uint64_t steps_done;            // Number of timesteps done.

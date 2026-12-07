@@ -90,7 +90,7 @@ void reb_integrator_sei_step(struct reb_simulation* const r, void* state){
     struct reb_particle* const particles = r->particles;
     if (sei->lastdt!=r->dt){
         // Pre-calculates sin() and tan() needed for SEI. 
-        if (r->OMEGAZ==-1){
+        if (r->OMEGAZ==0.0){
             r->OMEGAZ=r->OMEGA;
         }
         sei->sindt = sin(r->OMEGA*(-r->dt/2.));
