@@ -273,7 +273,7 @@ struct reb_simulation {
     struct reb_vec3d* gravity_cs; 
     size_t N_allocated_gravity_cs;
     struct reb_treecell** tree_root;// Pointer to the temporary tree structure.
-    double opening_angle2;          // Opening angle for tree-based gravity calculation. Default 0.25.
+    double opening_angle2;          // Opening angle squared for tree-based gravity calculation. If not set (=0), then a default of 0.25 is used.
     enum REB_STATUS status;         // Current simulation status
     int     exact_finish_time;      // 1 (default): integrate exactly to the time requested and adjust timestep if needed, 0: may overshoot by one timestep
 

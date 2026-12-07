@@ -88,20 +88,18 @@ void reb_integrator_sei_step(struct reb_simulation* const r, void* state){
     r->gravity_ignore_terms = REB_GRAVITY_IGNORE_TERMS_NONE;
     const int N = r->N;
     struct reb_particle* const particles = r->particles;
+    double OMEGAZ = r->OMEGAZ ? r->OMEGAZ : r->OMEGA; // If OMEGAZ not set, use OMEGA as default
     if (sei->lastdt!=r->dt){
         // Pre-calculates sin() and tan() needed for SEI. 
-        if (r->OMEGAZ==0.0){
-            r->OMEGAZ=r->OMEGA;
-        }
         sei->sindt = sin(r->OMEGA*(-r->dt/2.));
         sei->tandt = tan(r->OMEGA*(-r->dt/4.));
-        sei->sindtz = sin(r->OMEGAZ*(-r->dt/2.));
-        sei->tandtz = tan(r->OMEGAZ*(-r->dt/4.));
+        sei->sindtz = sin(OMEGAZ*(-r->dt/2.));
+        sei->tandtz = tan(OMEGAZ*(-r->dt/4.));
         sei->lastdt = r->dt;
     }
 #pragma omp parallel for schedule(guided)
     for (int i=0;i<N;i++){
-        operator_H012(r->dt, *sei, &(particles[i]),r->OMEGA,r->OMEGAZ);
+        operator_H012(r->dt, *sei, &(particles[i]),r->OMEGA,OMEGAZ);
     }
     r->t+=r->dt/2.;
 
@@ -110,7 +108,7 @@ void reb_integrator_sei_step(struct reb_simulation* const r, void* state){
 #pragma omp parallel for schedule(guided)
     for (int i=0;i<N;i++){
         operator_phi1(r->dt, &(particles[i]));
-        operator_H012(r->dt, *sei, &(particles[i]),r->OMEGA,r->OMEGAZ);
+        operator_H012(r->dt, *sei, &(particles[i]),r->OMEGA,OMEGAZ);
     }
     r->t+=r->dt/2.;
     r->dt_last_done = r->dt;

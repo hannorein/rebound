@@ -105,7 +105,6 @@ struct reb_simulation* reb_simulation_create(){
     r->dt                   = 0.001;
     r->gravity              = REB_GRAVITY_BASIC;
     r->root_size            = -1;
-    r->opening_angle2       = 0.25;
     r->N_root_x             = 1;
     r->N_root_y             = 1;
     r->N_root_z             = 1;
