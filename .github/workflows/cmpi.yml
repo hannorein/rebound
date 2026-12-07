@@ -10,7 +10,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Install OpenMPI
-        run: sudo apt-get install -y -q openmpi-bin libopenmpi-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y -q openmpi-bin libopenmpi-dev
       - name: Compile all MPI examples
         working-directory: ./examples
         run: |
