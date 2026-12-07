@@ -169,7 +169,7 @@ void reb_simulation_output_timing(struct reb_simulation* r, const double tmax){
     struct reb_timeval tim;
     gettimeofday(&tim, NULL);
     double temp = tim.tv_sec+(tim.tv_usec/1000000.0);
-    if (r->output_timing_last==-1){
+    if (r->output_timing_last==0.0){
         r->output_timing_last = temp;
     }else{
 #ifdef __EMSCRIPTEN__
