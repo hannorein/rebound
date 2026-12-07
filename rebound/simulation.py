@@ -1459,7 +1459,6 @@ Simulation._fields_ = [
                 ("_megno_initial_t", c_double),
                 ("_megno_n", c_int64),
                 ("rand_seed",c_uint),
-                ("simulationarchive_version", c_int),
                 ("simulationarchive_auto_interval", c_double),
                 ("simulationarchive_auto_walltime", c_double),
                 ("simulationarchive_auto_step", c_uint64),

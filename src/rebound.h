@@ -360,7 +360,6 @@ struct reb_simulation {
     unsigned int rand_seed; // seed for random number generator, used by MEGNO and other random number generators in REBOUND.
 
     // Simulationarchive. These variables should not be accessed directly. Use functions provided instead. 
-    int    simulationarchive_version;               // Version of the SA binary format (1,2=legacy format, 3=modern format)
     double simulationarchive_auto_interval;         // Current sampling cadence, in code units
     double simulationarchive_auto_walltime;         // Current sampling cadence, in wall time
     uint64_t simulationarchive_auto_step;           // Current sampling cadence, in time steps

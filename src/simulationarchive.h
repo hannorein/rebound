@@ -32,7 +32,6 @@
 struct reb_simulationarchive{
     FILE* inf;                      // File pointer (will be kept open)
     char* filename;                 // Filename of open file. This is NULL if this is a memory-mapped file (using fmemopen)
-    int version;                    // Simulationarchive version
     int reb_version_major;          // Major REBOUND Version used to save SA
     int reb_version_minor;          // Minor REBOUND Version used to save SA
     int reb_version_patch;          // Patch REBOUND Version used to save SA

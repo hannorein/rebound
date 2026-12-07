@@ -72,14 +72,7 @@ void reb_simulation_init_from_simulationarchive_with_messages(struct reb_simulat
         //reb_simulation_free(r);
         return;
     }
-    if (r->simulationarchive_version<5){ 
-        *warnings |= REB_BINARYDATA_ERROR_OLD;
-        //reb_simulation_free(r);
-        return;
-    }else{
-        // Version 2 or higher
-        reb_binarydata_input_fields(r, inf, warnings);
-    }
+    reb_binarydata_input_fields(r, inf, warnings);
     return;
 }
 
@@ -124,7 +117,6 @@ void reb_simulationarchive_read_from_stream_with_messages(struct reb_simulationa
     // Get version
     fseek(sa->inf, 0, SEEK_SET);  
     struct reb_binarydata_field field = {0};
-    sa->version = 0;
     double t0 = 0;
     sa->reb_version_major = 0;
     sa->reb_version_minor = 0;
@@ -200,8 +192,6 @@ void reb_simulationarchive_read_from_stream_with_messages(struct reb_simulationa
 
         if (strcmp(name, "t")==0){
             fread(&t0, field.size_data, 1, sa->inf);
-        }else if (strcmp(name, "simulationarchive_version")==0){
-            fread(&(sa->version), field.size_data, 1, sa->inf);
         }else if (strcmp(name, "simulationarchive_auto_walltime")==0){
             fread(&(sa->auto_walltime), field.size_data, 1, sa->inf);
         }else if (strcmp(name, "simulationarchive_auto_interval")==0){
@@ -214,106 +204,95 @@ void reb_simulationarchive_read_from_stream_with_messages(struct reb_simulationa
     }while(strcmp(name, "end"));
 
     // Make index
-    if (sa->version<5){
-        // No longer supported
-        free(sa->filename);
-        sa->filename = NULL;
-        fclose(sa->inf);
-        sa->inf = NULL;
-        *warnings |= REB_BINARYDATA_ERROR_OLD;
-        return;
-    }else{
-        // New version
-        int64_t nblobsmax = 1024;
-        sa->t = calloc(nblobsmax,sizeof(double));
-        sa->offset = calloc(nblobsmax,sizeof(uint64_t));
-        fseek(sa->inf, 0, SEEK_SET);  
-        sa->nblobs = 0;
-        int read_error = 0;
-        for(int64_t i=0;i<nblobsmax;i++){
-            struct reb_binarydata_field field = {0};
-            sa->offset[i] = ftell(sa->inf);
-            int blob_finished = 0;
-            do{
-                size_t r1 = fread(&field,sizeof(struct reb_binarydata_field),1,sa->inf);
-                if (field.size_name == reb_binarydata_header){
-                    int s1 = fseek(sa->inf,64 - sizeof(struct reb_binarydata_field),SEEK_CUR);
-                    if (s1){
+    int64_t nblobsmax = 1024;
+    sa->t = calloc(nblobsmax,sizeof(double));
+    sa->offset = calloc(nblobsmax,sizeof(uint64_t));
+    fseek(sa->inf, 0, SEEK_SET);  
+    sa->nblobs = 0;
+    int read_error = 0;
+    for(int64_t i=0;i<nblobsmax;i++){
+        struct reb_binarydata_field field = {0};
+        sa->offset[i] = ftell(sa->inf);
+        int blob_finished = 0;
+        do{
+            size_t r1 = fread(&field,sizeof(struct reb_binarydata_field),1,sa->inf);
+            if (field.size_name == reb_binarydata_header){
+                int s1 = fseek(sa->inf,64 - sizeof(struct reb_binarydata_field),SEEK_CUR);
+                if (s1){
+                    read_error = 1;
+                }
+                continue;
+            }
+            r1 &= (int)fread(name,field.size_name,1,sa->inf);
+            if (r1==1){
+                if (strcmp(name, "t")==0){
+                    size_t r2 = fread(&(sa->t[i]), field.size_data,1,sa->inf);
+                    if (r2!=1){
                         read_error = 1;
                     }
-                    continue;
-                }
-                r1 &= (int)fread(name,field.size_name,1,sa->inf);
-                if (r1==1){
-                    if (strcmp(name, "t")==0){
-                        size_t r2 = fread(&(sa->t[i]), field.size_data,1,sa->inf);
-                        if (r2!=1){
-                            read_error = 1;
-                        }
-                    }else if (strcmp(name, "end")==0){
-                        blob_finished = 1;
-                    }else{
-                        int s2 = fseek(sa->inf,field.size_data,SEEK_CUR);
-                        if (s2){
-                            read_error = 1;
-                        }
-                    }
+                }else if (strcmp(name, "end")==0){
+                    blob_finished = 1;
                 }else{
-                    read_error = 1;
+                    int s2 = fseek(sa->inf,field.size_data,SEEK_CUR);
+                    if (s2){
+                        read_error = 1;
+                    }
                 }
-            }while(blob_finished==0 && read_error==0);
-            if (read_error){
-                // Error during reading. Current snapshot is corrupt.
+            }else{
+                read_error = 1;
+            }
+        }while(blob_finished==0 && read_error==0);
+        if (read_error){
+            // Error during reading. Current snapshot is corrupt.
+            break;
+        }
+        // Everything looks normal so far. Attempt to read next blob
+        struct reb_simulationarchive_blob blob = {0};
+        size_t r3;
+        r3 = fread(&blob, sizeof(struct reb_simulationarchive_blob), 1, sa->inf);
+        int next_blob_is_corrupted = 0;
+        if (r3!=1){ // Next snapshot is definitely corrupted.
+                    // Assume we have reached the end of the file.
+                    // Won't be able to do checksum.
+            next_blob_is_corrupted = 1;
+            *warnings |= REB_BINARYDATA_WARNING_CORRUPTFILE;
+        }
+        if (i>0){
+            size_t blobsize;
+            blobsize = sizeof(struct reb_simulationarchive_blob);
+            // Checking the offsets. Acts like a checksum.
+            if (((int64_t)blob.offset_prev )+ ((int64_t)blobsize) != ftell(sa->inf) - ((int64_t)sa->offset[i]) ){
+                // Offsets don't work. Next snapshot is definitely corrupted. Assume current one as well.
+                read_error = 1;
                 break;
-            }
-            // Everything looks normal so far. Attempt to read next blob
-            struct reb_simulationarchive_blob blob = {0};
-            size_t r3;
-            r3 = fread(&blob, sizeof(struct reb_simulationarchive_blob), 1, sa->inf);
-            int next_blob_is_corrupted = 0;
-            if (r3!=1){ // Next snapshot is definitely corrupted.
-                        // Assume we have reached the end of the file.
-                        // Won't be able to do checksum.
-                next_blob_is_corrupted = 1;
-                *warnings |= REB_BINARYDATA_WARNING_CORRUPTFILE;
-            }
-            if (i>0){
-                size_t blobsize;
-                blobsize = sizeof(struct reb_simulationarchive_blob);
-                // Checking the offsets. Acts like a checksum.
-                if (((int64_t)blob.offset_prev )+ ((int64_t)blobsize) != ftell(sa->inf) - ((int64_t)sa->offset[i]) ){
-                    // Offsets don't work. Next snapshot is definitely corrupted. Assume current one as well.
-                    read_error = 1;
-                    break;
-                }
-            }
-            // All tests passed. Accept current snapshot. Increase blob count.
-            sa->nblobs = i+1;
-            if (blob.offset_next==0 || next_blob_is_corrupted){
-                // Last blob. 
-                break;
-            }
-            if (i==nblobsmax-1){ // Increase 
-                nblobsmax += 1024;
-                sa->t = realloc(sa->t,sizeof(double)*nblobsmax);
-                sa->offset = realloc(sa->offset,sizeof(uint64_t)*nblobsmax);
             }
         }
-        if (read_error){
-            if (sa->nblobs>0){
-                *warnings |= REB_BINARYDATA_WARNING_CORRUPTFILE;
-            }else{
-                fclose(sa->inf);
-                sa->inf = NULL;
-                free(sa->filename);
-                sa->filename = NULL;
-                free(sa->t);
-                sa->t = NULL;
-                free(sa->offset);
-                sa->offset = NULL;
-                *warnings |= REB_BINARYDATA_ERROR_SEEK;
-                return;
-            }
+        // All tests passed. Accept current snapshot. Increase blob count.
+        sa->nblobs = i+1;
+        if (blob.offset_next==0 || next_blob_is_corrupted){
+            // Last blob. 
+            break;
+        }
+        if (i==nblobsmax-1){ // Increase 
+            nblobsmax += 1024;
+            sa->t = realloc(sa->t,sizeof(double)*nblobsmax);
+            sa->offset = realloc(sa->offset,sizeof(uint64_t)*nblobsmax);
+        }
+    }
+    if (read_error){
+        if (sa->nblobs>0){
+            *warnings |= REB_BINARYDATA_WARNING_CORRUPTFILE;
+        }else{
+            fclose(sa->inf);
+            sa->inf = NULL;
+            free(sa->filename);
+            sa->filename = NULL;
+            free(sa->t);
+            sa->t = NULL;
+            free(sa->offset);
+            sa->offset = NULL;
+            *warnings |= REB_BINARYDATA_ERROR_SEEK;
+            return;
         }
     }
 }
@@ -410,10 +389,6 @@ void reb_simulationarchive_heartbeat(struct reb_simulation* const r){
 }
 
 void reb_simulation_save_to_file(struct reb_simulation* const r, const char* filename){
-    if (r->simulationarchive_version<5){
-        reb_simulation_error(r, "Writing Simulationarchives with a version < 5 is no longer supported.\n");
-        return;
-    }
     if (filename==NULL) filename = r->simulationarchive_filename;
     struct stat buffer;
 #ifdef MPI
