@@ -136,3 +136,7 @@ ifndef GITHASH
     GITHASH = $(shell git rev-parse HEAD || echo '0000000000gitnotfound0000000000000000000')
     PREDEF+= -DGITHASH=$(GITHASH)
 endif
+
+.PHONY: tags
+tags:
+	 ctags --exclude="../../src/glad.*" --exclude="../../src/khrplatform.h"  --language-force=c ../../src/* 
