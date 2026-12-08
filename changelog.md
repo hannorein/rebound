@@ -4,6 +4,13 @@ This changelog only includes the most important changes in recent updates. For a
 
 ## Version 5.x
 
+### Version 5.2.4
+* Reimplementation of TRACE Widebinary.
+* Checks version of rebound.html visualization file matches version of simulation.
+* Variables `root_size`, `opening_angle2` now default to zero.
+* Variable `output_timing_last` no longer stored in Simulationarchives.
+* Simulationarchive version now longer checked. We are already checking REBOUND version when reading files.
+
 ### Version 5.2.3
 * Fixed frequency analysis error handling.
 * Fixed CI tests and python examples to work with python 3.15.

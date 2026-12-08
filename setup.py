@@ -35,7 +35,7 @@ try:
     ghash = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode("ascii").strip()
     ghash_arg = f"-DGITHASH={ghash}"
 except Exception:
-    ghash_arg = "-DGITHASH=96efa5e98f9540c1e94161fe2ea68bead5d2b320" #GITHASHAUTOUPDATE
+    ghash_arg = "-DGITHASH=af910509f7d0f5b005e93a0af78a6c36d7d82128" #GITHASHAUTOUPDATE
 
 ##### Link args
 extra_link_args = []
