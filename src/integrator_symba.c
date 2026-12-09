@@ -69,6 +69,7 @@ struct SyMBA_Pair{
 
 
 
+
 static void level_wise_interaction_kick(const struct reb_simulation* r, struct reb_particle* dh_particles, const struct SyMBA_Pair* pairs, size_t num_pairs,const double* radii,unsigned int level, unsigned int max_level,double dt){
     for(size_t k = 0; k < num_pairs; k++) {
         struct reb_particle* a = &dh_particles[pairs[k].i];
@@ -124,46 +125,57 @@ static int need_deeper_level(const struct reb_particle* a,const struct reb_parti
 
 
 
-static void evolve_level(struct reb_simulation* r,struct reb_particle* dh_particles, const int* particles, const struct SyMBA_Pair* pairs, size_t num_pairs, const double* radii,unsigned int level, unsigned int max_level, double dt){
-    int* deeper_particles = NULL;
+static void evolve_level(struct reb_simulation* r,struct reb_particle* dh_particles, const size_t* active_ids, size_t num_active, const struct SyMBA_Pair* pairs, size_t num_pairs, const double* radii,unsigned int level, unsigned int max_level, double dt, int* marked, size_t* all_ids,
+struct SyMBA_Pair* all_pairs, size_t pairs_per_level){
+    size_t* deeper_ids = NULL;
     struct SyMBA_Pair* deeper_pairs = NULL;
-    size_t num_deeper = 0;
+    size_t num_deeper_ids = 0;
+    size_t num_deeper_pairs = 0;
     level_wise_interaction_kick(r, dh_particles, pairs, num_pairs, radii, level, max_level, dt / 2);
-    if(level < max_level){
+    if(level < max_level && num_pairs > 0){
+        deeper_ids = all_ids + level * (r->N - 1);
+        deeper_pairs = all_pairs + level * pairs_per_level;
         for(size_t k = 0; k < num_pairs; k++){
             const struct SyMBA_Pair pair = pairs[k];
             if (!need_deeper_level(&dh_particles[pair.i], &dh_particles[pair.j], radii[level], dt)) {
                 continue;
             }
-            if(num_deeper == 0){
-                deeper_particles = calloc(r->N, sizeof(*deeper_particles));
-                deeper_pairs = malloc(sizeof(struct SyMBA_Pair) * num_pairs);
+            if (!marked[pair.i]){
+                marked[pair.i] = 1;
+                deeper_ids[num_deeper_ids++] = pair.i;
             }
-            deeper_particles[pair.i] = 1;
-            deeper_particles[pair.j] = 1;
-            deeper_pairs[num_deeper++] = pair;
+            if (!marked[pair.j]){
+                marked[pair.j] = 1;
+                deeper_ids[num_deeper_ids++] = pair.j;
+            }
+            deeper_pairs[num_deeper_pairs++] = pair;
         }
     }
 
     const double mu = r->G * r->particles[0].m;
-    for(size_t i = 1; i < r->N; i++){
-        if(particles[i] && (deeper_particles == NULL || !deeper_particles[i])){
+    for(size_t k = 0; k < num_active; k++){
+        size_t i;
+        if (active_ids == NULL)
+        {
+            i = k+1; //skip the central particle
+        }else
+        {
+            i = active_ids[k];
+        }
+        if(marked == NULL || !marked[i]){
             reb_integrator_whfast_kepler_solver(&dh_particles[i], mu, dt, r);
 
         }
-
     }
 
-    if(num_deeper > 0){
+    if(num_deeper_pairs > 0){
+        for (size_t k = 0; k < num_deeper_ids; k++){
+                marked[deeper_ids[k]] = 0;
+            }
         for (size_t i = 0; i < 3; i++) {
-            evolve_level( r, dh_particles, deeper_particles, deeper_pairs, num_deeper, radii, level + 1, max_level, dt/3);
+            evolve_level(r, dh_particles, deeper_ids, num_deeper_ids,deeper_pairs, num_deeper_pairs, radii, level + 1,max_level, dt / 3, marked, all_ids, all_pairs,pairs_per_level);
+         }
         }
-    }
-
-
-    free(deeper_particles);
-    free(deeper_pairs);
-
     level_wise_interaction_kick(r, dh_particles, pairs, num_pairs, radii, level, max_level, dt / 2);
 }
 
@@ -190,10 +202,8 @@ static void evolve(struct reb_simulation* r,struct reb_particle* dh_particles, c
         pairs = malloc(sizeof(struct SyMBA_Pair) * a * b);
     }
 
-    int* particles = calloc(r->N, sizeof(*particles));
     size_t k = 0;
     for(size_t i = 1; i < r->N ; i++){
-        particles[i] = 1;
         for (size_t j = i + 1; j < r->N ; j++)
         {
             struct SyMBA_Pair pair = {i, j};
@@ -202,10 +212,23 @@ static void evolve(struct reb_simulation* r,struct reb_particle* dh_particles, c
 
     }
 
-    evolve_level(r, dh_particles, particles, pairs, k, radii, 0, max_level, dt);
+    int* marked = NULL;
+    size_t* all_ids = NULL;
+    struct SyMBA_Pair* all_pairs = NULL;
 
+    if (max_level > 0 && k > 0){
+        marked = calloc(r->N, sizeof(*marked));
+        all_ids = malloc(max_level * n * sizeof(*all_ids));
+        all_pairs = malloc(max_level * k * sizeof(*all_pairs));
+    }
+
+    evolve_level(r, dh_particles, NULL, n, pairs, k, radii, 0,
+        max_level, dt, marked, all_ids, all_pairs, k);
+
+    free(all_pairs);
+    free(all_ids);
+    free(marked);
     free(pairs);
-    free(particles);
 }
 
 
