@@ -4,6 +4,10 @@ This changelog only includes the most important changes in recent updates. For a
 
 ## Version 5.x
 
+### Version 5.2.5
+* Fixes a timereversibility bug in TRACE Widebinary.
+* Fixes an issue with downloading rebound.html from github.
+
 ### Version 5.2.4
 * Reimplementation of TRACE Widebinary.
 * Checks version of rebound.html visualization file matches version of simulation.
