@@ -249,7 +249,7 @@ static void reb_server_cerror(SOCKET clientS, char cause[]){
             if (need_download){
                 printf("Attempting to download rebound.html (version %s) from github.\n", reb_version_str);
                 char curl_cmd[1024];
-                sprintf(curl_cmd, "curl -L -s --output rebound.html https://github.com/hannorein/rebound/releases/%s/rebound.html", reb_version_str);
+                sprintf(curl_cmd, "curl -L -s --output rebound.html https://github.com/hannorein/rebound/releases/download/%s/rebound.html", reb_version_str);
                 system(curl_cmd);
                 if (access("rebound.html", F_OK)) {
                     reb_simulation_warning(r, "Automatic download failed. Manually download the file from github and place it in the current directory to enable browser based visualization.");
