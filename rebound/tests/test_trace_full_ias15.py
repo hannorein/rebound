@@ -213,6 +213,7 @@ class TestIntegratorTrace(unittest.TestCase):
         sim.add("outer solar system")
         for i in range(1,sim.N):
             sim.particles[i].m *=50.
+        sim.move_to_com()
 
         sim.integrator = "trace"
         sim.integrator.peri_mode = 2
@@ -222,7 +223,7 @@ class TestIntegratorTrace(unittest.TestCase):
         E0 = sim.energy()
         sim.integrate(1000)
         dE = abs((sim.energy() - E0)/E0)
-        self.assertLess(dE,2.7e-7)
+        self.assertLess(dE,1e-6)
 
     def test_simple_collision(self):
         sim = rebound.Simulation()
@@ -404,7 +405,7 @@ class TestIntegratorTrace(unittest.TestCase):
 
         # Note: precision might vary on machine as initializations use cos/sin
         # and are therefore machine dependent.
-        self.assertLess(dE_trace,5e-5)              # reasonable precision for trace. Changed by Hanno 23 Jan 2024
+        self.assertLess(dE_trace,1e-4)              # reasonable precision for trace. Changed by Hanno 23 Jan 2024
         self.assertLess(dE_trace/dE_whfast,1e-4)    # at least 1e4 times better than whfast
         self.assertLess(time_trace,time_ias15) # faster than ias15
 

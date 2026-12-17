@@ -145,13 +145,14 @@ int reb_integrator_trace_switch_default(struct reb_simulation* const r, const si
     struct reb_integrator_trace_state* trace = r->integrator.state;
     const double h2 = r->dt/2.;
 
-    const double dxi  = r->particles[i].x;
-    const double dyi  = r->particles[i].y;
-    const double dzi  = r->particles[i].z;
+    // Positions relative to the central object
+    const double dxi  = r->particles[i].x - r->particles[0].x;
+    const double dyi  = r->particles[i].y - r->particles[0].y;
+    const double dzi  = r->particles[i].z - r->particles[0].z;
 
-    const double dxj  = r->particles[j].x;
-    const double dyj  = r->particles[j].y;
-    const double dzj  = r->particles[j].z;
+    const double dxj  = r->particles[j].x - r->particles[0].x;
+    const double dyj  = r->particles[j].y - r->particles[0].y;
+    const double dzj  = r->particles[j].z - r->particles[0].z;
 
     const double dx = dxi - dxj;
     const double dy = dyi - dyj;
@@ -1375,8 +1376,6 @@ void reb_integrator_trace_pre_ts_check(struct reb_simulation* const r){
     }
 
     // Check for pericenter CE
-    // in WB we do the pericenter checks in inertial
-    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_wb_to_inertial(r);
     for (size_t j = 1; j < Nactive; j++){
         // Skip the WB
         if ((int)j == idxB && trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) continue;
@@ -1385,7 +1384,6 @@ void reb_integrator_trace_pre_ts_check(struct reb_simulation* const r){
             trace->current_C = 1;
             if (trace->peri_mode == REB_INTEGRATOR_TRACE_PERIMODE_FULL_BS || trace->peri_mode == REB_INTEGRATOR_TRACE_PERIMODE_FULL_IAS15){
                 // Everything will be integrated with BS/IAS15. No need to check any further.
-                if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_inertial_to_wb(r);
                 return;
             }
             if (j < Nactive){ // Two massive particles have a close encounter
@@ -1394,7 +1392,6 @@ void reb_integrator_trace_pre_ts_check(struct reb_simulation* const r){
             }
         }
     }
-    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_inertial_to_wb(r);
 
     if (trace->current_C){
         // Pericenter close encounter detected. We integrate the entire simulation with BS
@@ -1440,11 +1437,13 @@ double reb_integrator_trace_post_ts_check(struct reb_simulation* const r){
     int (*_switch_peri) (struct reb_simulation* const r, const size_t j) = trace->S_peri ? trace->S_peri : reb_integrator_trace_switch_peri_default;
     size_t new_close_encounter = 0; // New CEs
 
+    if (trace->current_C && (trace->peri_mode == REB_INTEGRATOR_TRACE_PERIMODE_FULL_BS || trace->peri_mode == REB_INTEGRATOR_TRACE_PERIMODE_FULL_IAS15)){
+        return 0; // Everything was already integrated with BS/IAS15; nothing new can switch on.
+    }
+
     // Set this from pre-ts encounter map. I don't think we need to reset encounter_N here.
     memcpy(trace->encounter_map, trace->encounter_map_backup, N*sizeof(size_t));
 
-    // in WB we do the pericenter checks in inertial
-    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_wb_to_inertial(r);
     if (!trace->current_C){
         // Check for pericenter CE if not already triggered from pre-timestep.
         for (size_t j = 1; j < Nactive; j++){
@@ -1457,7 +1456,6 @@ double reb_integrator_trace_post_ts_check(struct reb_simulation* const r){
                 new_close_encounter = 1;
                 if (trace->peri_mode == REB_INTEGRATOR_TRACE_PERIMODE_FULL_BS || trace->peri_mode == REB_INTEGRATOR_TRACE_PERIMODE_FULL_IAS15){
                     // Everything will be integrated with BS/IAS15. No need to check any further.
-                    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_inertial_to_wb(r);
                     return new_close_encounter;
                 }
 
@@ -1468,7 +1466,6 @@ double reb_integrator_trace_post_ts_check(struct reb_simulation* const r){
             }
         }
     }
-    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_inertial_to_wb(r);
 
     if (trace->current_C){
         // Pericenter close encounter detected. We integrate the entire simulation with BS
@@ -1508,24 +1505,40 @@ double reb_integrator_trace_post_ts_check(struct reb_simulation* const r){
     return new_close_encounter;
 }
 
+// Conversion between inertial coordinates and the coordinates the WH step is done in (DH or WB).
+static void reb_integrator_trace_inertial_to_internal(struct reb_simulation* r){
+    const struct reb_integrator_trace_state* const trace = r->integrator.state;
+    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_inertial_to_wb(r);
+    else reb_integrator_trace_inertial_to_dh(r);
+}
+
+static void reb_integrator_trace_internal_to_inertial(struct reb_simulation* r){
+    const struct reb_integrator_trace_state* const trace = r->integrator.state;
+    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_wb_to_inertial(r);
+    else reb_integrator_trace_dh_to_inertial(r);
+}
+
+// Takes one step. Particles are in inertial coordinates before and after.
 static void reb_integrator_trace_step_try(struct reb_simulation* const r){
     struct reb_integrator_trace_state* const trace = r->integrator.state;
     if (trace->current_C == 0 || trace->peri_mode == REB_INTEGRATOR_TRACE_PERIMODE_PARTIAL_BS){
+        // We only switch to internal coordinates if no pericenter approach.
+        reb_integrator_trace_inertial_to_internal(r);
         reb_integrator_trace_interaction_step(r, r->dt/2.);
         reb_integrator_trace_jump_step(r, r->dt/2.);
         reb_integrator_trace_kepler_step(r, r->dt);
         reb_integrator_trace_com_step(r,r->dt);
         reb_integrator_trace_jump_step(r, r->dt/2.);
         reb_integrator_trace_interaction_step(r, r->dt/2.);
+        reb_integrator_trace_internal_to_inertial(r);
     }else{
-        // Pericenter approach with one of the FULL prescriptions
+        // Pericenter approach with one of the FULL prescriptions.
+        // The whole system is integrated with BS/IAS15 in inertial coordinates.
         double t_needed = r->t + r->dt;
         const double old_dt = r->dt;
         const double old_t = r->t;
         r->gravity = REB_GRAVITY_BASIC;
         trace->mode = REB_INTEGRATOR_TRACE_MODE_FULL;
-        if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_wb_to_inertial(r);
-        else reb_integrator_trace_dh_to_inertial(r);
         switch (trace->peri_mode){
             case REB_INTEGRATOR_TRACE_PERIMODE_FULL_IAS15:
                 {
@@ -1595,9 +1608,6 @@ static void reb_integrator_trace_step_try(struct reb_simulation* const r){
         }
         r->t = old_t; // final time will be set later
         r->dt = old_dt;
-
-        if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_inertial_to_wb(r);
-        else reb_integrator_trace_inertial_to_dh(r);
     }
 }
 
@@ -1685,7 +1695,6 @@ void reb_integrator_trace_will_remove_particle(struct reb_simulation* r, size_t 
     }
 }
 
-
 void reb_integrator_trace_step(struct reb_simulation* r, void* state){
     // Do memory management and consistency checks
     struct reb_integrator_trace_state* const trace = state;
@@ -1720,12 +1729,11 @@ void reb_integrator_trace_step(struct reb_simulation* r, void* state){
     // Not sure why this was needed. HR 4 April 2026
     // reb_integrator_trace_update_acceleration(r);
 
-    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY){
-        reb_integrator_trace_inertial_to_wb(r);
-        if (reb_simulation_get_particle_by_name(r, "widebinary") == NULL) reb_simulation_warning(r, "TRACE is set to Wide Binary coordinates, but no particle is named \"widebinary\".");
-    }else reb_integrator_trace_inertial_to_dh(r);
+    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY && reb_simulation_get_particle_by_name(r, "widebinary") == NULL){
+        reb_simulation_warning(r, "TRACE is set to Wide Binary coordinates, but no particle is named \"widebinary\".");
+    }
 
-    // Create copy of all particle to allow for the step to be rejected.
+    // Create copy of all particles to allow for the step to be rejected.
     memcpy(trace->particles_backup, r->particles, N*sizeof(struct reb_particle));
 
     // This will be set to 1 if a collision occurred.
@@ -1734,7 +1742,8 @@ void reb_integrator_trace_step(struct reb_simulation* r, void* state){
     // Check if there are any close encounters
     reb_integrator_trace_pre_ts_check(r);
 
-    // Attempt one step. 
+    // Attempt one step.
+    // Only the WH step itself is done in DH/WB coordinates (see step_try). All checks are done in inertial coordinates.
     reb_integrator_trace_step_try(r);
 
     // We always accept the step if a collision occurred as it is impossible to undo the collision.
@@ -1749,8 +1758,6 @@ void reb_integrator_trace_step(struct reb_simulation* r, void* state){
             reb_integrator_trace_step_try(r);
         }
     }
-    if (trace->coordinates == REB_INTEGRATOR_TRACE_COORDINATES_WIDEBINARY) reb_integrator_trace_wb_to_inertial(r);
-    else reb_integrator_trace_dh_to_inertial(r);
 
     r->t+=r->dt;
     r->dt_last_done = r->dt;
