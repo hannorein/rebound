@@ -1,11 +1,24 @@
 #!python
 # This script automatically creates a list of examples by reading the header in all problem.c files.
 import subprocess
+import sys
 ghash = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode("ascii").strip()
 
-with open("version.txt") as f:
-    reboundversion = f.readlines()[0].strip()
-    print("Updating version to "+reboundversion)
+if len(sys.argv) != 2:
+    print("Usage: ./update_version.py MAJOR.MINOR.PATH")
+    exit(1)
+
+reboundversion = sys.argv[1].strip()
+
+if reboundversion.count(".")!=2:
+    print("Not a valid version. Must be: MAJOR.MINOR.PATH")
+    exit(1)
+
+if not all([x.isdigit() for x in reboundversion.split(".")]):
+    print("Not a valid version. Must be: MAJOR.MINOR.PATH")
+    exit(1)
+
+print("Updating version to "+reboundversion)
 
 with open("README.md") as f:
     readme = f.readlines()
