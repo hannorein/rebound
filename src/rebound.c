@@ -96,10 +96,10 @@ void reb_integrator_register(const struct reb_integrator integrator, const char*
     int N = 0;
     if (reb_integrator_configurations_custom){
         while(reb_integrator_configurations_custom[N].name){ // {0} terminated array
-            N++;
             if (strcmp(reb_integrator_configurations_custom[N].name, name)==0){
                 name_exists = 1;
             }
+            N++;
         }
     }
     if (name_exists){
