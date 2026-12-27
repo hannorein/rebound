@@ -56,16 +56,6 @@ void* reb_integrator_symba_create() {
     return state;
 }
 
-static void fail_step(struct reb_simulation* r, const char* message){
-    r->status = REB_STATUS_GENERIC_ERROR;
-    reb_simulation_error(r, message);
-}
-
-static void sun_drift(const struct reb_simulation* r, struct reb_particle* dh_particles, double dt){
-    struct reb_integrator_whfast_state jump = {.coordinates = REB_INTEGRATOR_WHFAST_COORDINATES_DEMOCRATICHELIOCENTRIC, .p_jh = dh_particles};
-    reb_integrator_whfast_jump_step(r, &jump, dt);
-}
-
 static double weight_changing_function(double distance, double r_outer, double r_inner) {
     if (distance <= r_inner) {
         return 0.0;
@@ -230,59 +220,54 @@ static void evolve_level(struct reb_simulation* r, struct reb_particle* dh,const
     level_wise_interaction_kick(r, dh, pairs, num_pairs, radii, level, max_level, 0.5*dt);
 }
 
-static void evolve(struct reb_simulation* r, struct reb_particle* dh, const double* radii, unsigned int max_level, double dt){
-    if (r->N <= 1){return;}
-    int* marked = calloc(r->N, sizeof(int));
-    struct SyMBA_LevelLists* lists = calloc(max_level, sizeof(struct SyMBA_LevelLists));
-    evolve_level(r, dh, NULL, r->N - 1, NULL, 0, radii, 0, max_level, dt, marked, lists);
-    for (unsigned int level = 0; level < max_level; level++){
-        free(lists[level].ids);
-        free(lists[level].pairs);
-    }
-    free(lists);
-    free(marked);
-}
-
 void reb_integrator_symba_step(struct reb_simulation* r, void* state){
     const struct reb_integrator_symba_state* s = state;
+    const size_t N = r->N;
+    const double dt = r->dt;
 
     if (!s || s->levels == 0 || !(s->r_outer > 0.0) || !isfinite(s->r_outer) ||
             (s->levels > 1 && (!(s->ratio > 1.0) || !isfinite(s->ratio)))){
-        fail_step(r, "Invalid fixed-depth SyMBA shell configuration.");
+        r->status = REB_STATUS_GENERIC_ERROR;
+        reb_simulation_error(r, "Invalid fixed-depth SyMBA shell configuration.");
         return;
     }
-    const size_t n = r->N;
-    if (!n || !(r->particles[0].m > 0.0) || !(r->G > 0.0) ||
-            (r->N_active != SIZE_MAX && r->N_active != n) || r->N_var || r->additional_forces || r->gravity != REB_GRAVITY_BASIC){
-        fail_step(r, "SyMBA requires active particles and isolated basic Newtonian gravity.");
+    if (!N || !(r->particles[0].m > 0.0) || !(r->G > 0.0) ||
+            (r->N_active != SIZE_MAX && r->N_active != N) || r->N_var || r->additional_forces || r->gravity != REB_GRAVITY_BASIC){
+        r->status = REB_STATUS_GENERIC_ERROR;
+        reb_simulation_error(r, "SyMBA requires active particles and isolated basic Newtonian gravity.");
         return;
     }
 
-    if (r->dt == 0.0){
-        r->dt_last_done = 0.0;
-        return;}
+    struct reb_particle* dh_particles = malloc(sizeof(struct reb_particle) * N);
+    struct reb_integrator_whfast_state whfast_state_jump = {.coordinates = REB_INTEGRATOR_WHFAST_COORDINATES_DEMOCRATICHELIOCENTRIC, .p_jh = dh_particles}; // Integrator state used to call the WHFast jump step
 
     double* radii = malloc(sizeof(double) * s->levels);
-    struct reb_particle* dh_particles = malloc(sizeof(struct reb_particle) * n);
-
     radii[0] = s->r_outer;
     for(unsigned int i = 1; i < s->levels; i++){
         radii[i] = radii[i - 1] / s->ratio;
     }
 
-    const double dt = r->dt;
+    reb_transformations_inertial_to_democraticheliocentric_posvel(r->particles, dh_particles, N, N);
 
-    reb_transformations_inertial_to_democraticheliocentric_posvel(r->particles, dh_particles, n, n);
+    reb_integrator_whfast_jump_step(r, &whfast_state_jump, 0.5*dt);
 
-    sun_drift(r, dh_particles,0.5*dt);
+    if (r->N > 1){
+        int* marked = calloc(r->N, sizeof(int));
+        struct SyMBA_LevelLists* lists = calloc(s->levels-1, sizeof(struct SyMBA_LevelLists));
+        evolve_level(r, dh_particles, NULL, r->N - 1, NULL, 0, radii, 0, s->levels-1, dt, marked, lists);
+        for (unsigned int level = 0; level < s->levels-1; level++){
+            free(lists[level].ids);
+            free(lists[level].pairs);
+        }
+        free(lists);
+        free(marked);
+    }
 
-    evolve(r, dh_particles, radii, s->levels - 1, dt);
-
-    sun_drift(r, dh_particles, 0.5*dt);
+    reb_integrator_whfast_jump_step(r, &whfast_state_jump, 0.5*dt);
 
     reb_integrator_whfast_com_step(r, dh_particles, dt);
 
-    reb_transformations_democraticheliocentric_to_inertial_posvel(r->particles, dh_particles, n, n);
+    reb_transformations_democraticheliocentric_to_inertial_posvel(r->particles, dh_particles, N, N);
 
     r->t += dt;
     r->dt_last_done = dt;
