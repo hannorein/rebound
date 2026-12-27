@@ -23,19 +23,13 @@ struct SyMBA_LevelLists {
 };
 
 static const struct reb_binarydata_field_descriptor fields[] = {
-    {
-        "Number of levels including level zero.", REB_UINT,
-        "levels", offsetof(struct reb_integrator_symba_state, levels), 0, 0, 0
-    },
-    {
-        "Outermost radius in simulation length units.", REB_DOUBLE,
-        "r_outer", offsetof(struct reb_integrator_symba_state, r_outer), 0, 0, 0
-    },
-    {
-        "Ratio of successive radii.", REB_DOUBLE,
-        "ratio", offsetof(struct reb_integrator_symba_state, ratio), 0, 0, 0
-    },
-    {0},
+    { "Number of levels including level zero.", 
+        REB_UINT, "levels", offsetof(struct reb_integrator_symba_state, levels), 0, 0, 0 },
+    { "Outermost radius in simulation length units.", 
+        REB_DOUBLE, "r_outer", offsetof(struct reb_integrator_symba_state, r_outer), 0, 0, 0 },
+    { "Ratio of successive radii.", 
+        REB_DOUBLE, "ratio", offsetof(struct reb_integrator_symba_state, ratio), 0, 0, 0 },
+    {0}, // Null terminated list
 };
 
 const struct reb_integrator reb_integrator_symba = {
