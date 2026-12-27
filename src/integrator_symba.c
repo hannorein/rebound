@@ -56,15 +56,10 @@ static double level_weight(double distance, const double *radii, unsigned int le
     }
 }
 
-
-
 struct SyMBA_Pair{
     size_t i;
     size_t j;
 };
-
-
-
 
 struct SyMBA_LevelLists {
     size_t* ids;
@@ -75,9 +70,7 @@ struct SyMBA_LevelLists {
     size_t pairs_capacity;
 };
 
-static void kick_pair(const struct reb_simulation* r, struct reb_particle* a,
-        struct reb_particle* b, const double* radii, unsigned int level,
-        unsigned int max_level, double dt){
+static void kick_pair(const struct reb_simulation* r, struct reb_particle* a, struct reb_particle* b, const double* radii, unsigned int level, unsigned int max_level, double dt){
     const double dx = b->x - a->x;
     const double dy = b->y - a->y;
     const double dz = b->z - a->z;
@@ -110,20 +103,15 @@ static void level_wise_interaction_kick(const struct reb_simulation* r,struct re
     }
 }
 
-static int need_deeper_level(const struct reb_particle* a,const struct reb_particle* b,double radius, double dt){
+static int need_deeper_level(const struct reb_particle* a, const struct reb_particle* b, double radius, double dt){
     double dx = b->x - a->x;
     double dy = b->y - a->y;
     double dz = b->z - a->z;
     double r2 = dx*dx + dy*dy + dz*dz;
-
     if (r2 <= radius * radius) {
         return 1;
     }
-    double direction = 1.0;
-    if (dt < 0)
-    {
-        direction = -1.0;
-    }
+    double direction = (dt>=0.0)?1.0:-1.0;
     double dvx = (b->vx - a->vx) * direction;
     double dvy = (b->vy - a->vy) * direction;
     double dvz = (b->vz - a->vz) * direction;
@@ -140,24 +128,14 @@ static int need_deeper_level(const struct reb_particle* a,const struct reb_parti
     return r2_min <= radius*radius;
 }
 
-
-
-// reallocate
 static void* grow_list(void* data, size_t* capacity, size_t item_size){
-    if (*capacity > SIZE_MAX / item_size / 2){
-        return NULL;
-    }
     size_t next;
     if (*capacity == 0){
         next = 4;
     }else{
         next = 2 * (*capacity);
     }
-    void* grown = realloc(data, next * item_size);
-    if (grown){
-        *capacity = next;
-    }
-    return grown;
+    return realloc(data, next * item_size);
 }
 
 static int collect_pair(const struct reb_particle* dh, size_t i, size_t j,double radius, double dt, int* marked, struct SyMBA_LevelLists* child){
@@ -167,7 +145,6 @@ static int collect_pair(const struct reb_particle* dh, size_t i, size_t j,double
     }
     if (child->num_pairs == child->pairs_capacity){
         struct SyMBA_Pair* grown = grow_list(child->pairs, &child->pairs_capacity, sizeof(*grown));
-        if (!grown){return 0;}
         child->pairs = grown;
     }
     child->pairs[child->num_pairs++] = (struct SyMBA_Pair){i, j};
@@ -177,7 +154,6 @@ static int collect_pair(const struct reb_particle* dh, size_t i, size_t j,double
         if (marked[id]){continue;}
         if (child->num_ids == child->ids_capacity){
             size_t* grown = grow_list(child->ids, &child->ids_capacity, sizeof(*grown));
-            if (!grown){return 0;}
             child->ids = grown;
         }
         child->ids[child->num_ids++] = id;
