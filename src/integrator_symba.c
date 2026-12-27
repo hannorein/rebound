@@ -29,8 +29,6 @@ static void sun_drift(const struct reb_simulation* r, struct reb_particle* dh_pa
 }
 
 static double weight_changing_function(double distance, double r_outer, double r_inner) {
-    assert(r_outer > r_inner && r_inner > 0.0);
-    assert(distance >= 0.0);
     if (distance <= r_inner) {
         return 0.0;
     }
@@ -40,11 +38,9 @@ static double weight_changing_function(double distance, double r_outer, double r
 
     const double w = (r_outer - distance) / (r_outer - r_inner);
     return 2 * w * w * w - 3 * w * w + 1;
-
 }
 
-static double level_weight(double distance, const double *radii, unsigned int level,
-        unsigned int max_level){
+static double level_weight(double distance, const double *radii, unsigned int level, unsigned int max_level){
     assert(level <= max_level);
     if (max_level == 0) {
         return 1.0;
