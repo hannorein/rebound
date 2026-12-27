@@ -87,6 +87,23 @@ class TestRotations(unittest.TestCase):
         self.assertAlmostEqual(res[0], 0, delta=1e-15)
         self.assertAlmostEqual(res[1], 0, delta=1e-15)
         self.assertAlmostEqual(res[2], mag, delta=1e-15)
+
+    def test_to_new_axes_unnormalized_non_perp(self):
+        newz = [0., 10., 10.]
+        newx = [1., 1., 0.]
+        mag = (newz[0]**2 + newz[1]**2 + newz[2]**2)**0.5
+        r = rebound.Rotation.to_new_axes(newz=newz, newx=newx)
+        rz = r*newz
+        rx = r*newx
+        self.assertAlmostEqual(rz[0], 0, delta=1e-14)
+        self.assertAlmostEqual(rz[1], 0, delta=1e-14)
+        self.assertAlmostEqual(rz[2], mag, delta=1e-14)
+        self.assertAlmostEqual(rx[1], 0, delta=1e-14)
+        self.assertGreater(rx[0], 0)
+        newz_unit = [c/mag for c in newz]
+        rx_unit = rebound.Rotation.to_new_axes(newz=newz_unit, newx=newx)*newx
+        for i in range(3):
+            self.assertAlmostEqual(rx[i], rx_unit[i], delta=1e-14)
     
     def test_mul(self):
         r = rebound.Rotation(angle=math.pi/2, axis=[0,0,1.])
