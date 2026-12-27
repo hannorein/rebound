@@ -5,9 +5,48 @@
 #include "assert.h"
 #include <math.h>
 
+void reb_integrator_symba_step(struct reb_simulation* r, void* state);
+void* reb_integrator_symba_create();
 
+struct SyMBA_Pair{
+    size_t i;
+    size_t j;
+};
 
-static void* create_symba_state(void) {
+struct SyMBA_LevelLists {
+    size_t* ids;
+    size_t num_ids;
+    size_t ids_capacity;
+    struct SyMBA_Pair* pairs;
+    size_t num_pairs;
+    size_t pairs_capacity;
+};
+
+static const struct reb_binarydata_field_descriptor fields[] = {
+    {
+        "Number of levels including level zero.", REB_UINT,
+        "levels", offsetof(struct reb_integrator_symba_state, levels), 0, 0, 0
+    },
+    {
+        "Outermost radius in simulation length units.", REB_DOUBLE,
+        "r_outer", offsetof(struct reb_integrator_symba_state, r_outer), 0, 0, 0
+    },
+    {
+        "Ratio of successive radii.", REB_DOUBLE,
+        "ratio", offsetof(struct reb_integrator_symba_state, ratio), 0, 0, 0
+    },
+    {0},
+};
+
+const struct reb_integrator reb_integrator_symba = {
+    .documentation = "SyMBA with geometric shells and three substeps per level.",
+    .step = reb_integrator_symba_step,
+    .create = reb_integrator_symba_create,
+    .free = free,
+    .field_descriptor_list = fields,
+};
+
+void* reb_integrator_symba_create() {
     struct reb_integrator_symba_state *state = malloc(sizeof(struct reb_integrator_symba_state));
     if(state != NULL) {
         state->levels = 3;
@@ -15,7 +54,6 @@ static void* create_symba_state(void) {
         state->ratio = 2.08;
     }
     return state;
-
 }
 
 static void fail_step(struct reb_simulation* r, const char* message){
@@ -55,20 +93,6 @@ static double level_weight(double distance, const double *radii, unsigned int le
         return weight_changing_function(distance, radii[level], radii[level + 1]) - weight_changing_function(distance, radii[level - 1], radii[level]);
     }
 }
-
-struct SyMBA_Pair{
-    size_t i;
-    size_t j;
-};
-
-struct SyMBA_LevelLists {
-    size_t* ids;
-    size_t num_ids;
-    size_t ids_capacity;
-    struct SyMBA_Pair* pairs;
-    size_t num_pairs;
-    size_t pairs_capacity;
-};
 
 static void kick_pair(const struct reb_simulation* r, struct reb_particle* a, struct reb_particle* b, const double* radii, unsigned int level, unsigned int max_level, double dt){
     const double dx = b->x - a->x;
@@ -138,10 +162,10 @@ static void* grow_list(void* data, size_t* capacity, size_t item_size){
     return realloc(data, next * item_size);
 }
 
-static int collect_pair(const struct reb_particle* dh, size_t i, size_t j,double radius, double dt, int* marked, struct SyMBA_LevelLists* child){
-    //Collect particles and pairs that need to be evolved at a deeper level. Return 1 if successful, 0 if size is too large.
+static void collect_pair(const struct reb_particle* dh, size_t i, size_t j,double radius, double dt, int* marked, struct SyMBA_LevelLists* child){
+    //Collect particles and pairs that need to be evolved at a deeper level.
     if (!need_deeper_level(&dh[i], &dh[j], radius, dt)){
-        return 1;
+        return;
     }
     if (child->num_pairs == child->pairs_capacity){
         struct SyMBA_Pair* grown = grow_list(child->pairs, &child->pairs_capacity, sizeof(*grown));
@@ -159,11 +183,10 @@ static int collect_pair(const struct reb_particle* dh, size_t i, size_t j,double
         child->ids[child->num_ids++] = id;
         marked[id] = 1;
     }
-    return 1;
 }
 
-static int evolve_level(struct reb_simulation* r, struct reb_particle* dh,const size_t* active_ids, size_t num_active, const struct SyMBA_Pair* pairs,size_t num_pairs, const double* radii, unsigned int level, unsigned int max_level,double dt, int* marked, struct SyMBA_LevelLists* lists){
-    level_wise_interaction_kick(r, dh, pairs, num_pairs, radii, level, max_level, dt / 2);
+static void evolve_level(struct reb_simulation* r, struct reb_particle* dh,const size_t* active_ids, size_t num_active, const struct SyMBA_Pair* pairs,size_t num_pairs, const double* radii, unsigned int level, unsigned int max_level,double dt, int* marked, struct SyMBA_LevelLists* lists){
+    level_wise_interaction_kick(r, dh, pairs, num_pairs, radii, level, max_level, 0.5*dt);
 
     struct SyMBA_LevelLists* child = NULL;
     if (level < max_level){
@@ -173,12 +196,12 @@ static int evolve_level(struct reb_simulation* r, struct reb_particle* dh,const 
         if (level == 0){
             for (size_t i = 1; i < r->N; i++){
                 for (size_t j = i + 1; j < r->N; j++){
-                    if (!collect_pair(dh, i, j, radii[level], dt, marked, child)){return 0;}
+                    collect_pair(dh, i, j, radii[level], dt, marked, child);
                 }
             }
         }else{
             for (size_t k = 0; k < num_pairs; k++){
-                if (!collect_pair(dh, pairs[k].i, pairs[k].j, radii[level], dt, marked, child)){return 0;}
+                collect_pair(dh, pairs[k].i, pairs[k].j, radii[level], dt, marked, child);
             }
         }
     }
@@ -201,37 +224,26 @@ static int evolve_level(struct reb_simulation* r, struct reb_particle* dh,const 
             marked[child->ids[k]] = 0;
         }
         for (unsigned int step = 0; step < 3; step++){
-            if (!evolve_level(r, dh, child->ids, child->num_ids, child->pairs,
-                        child->num_pairs, radii, level + 1, max_level, dt / 3, marked, lists)){
-                return 0;
-            }
+            evolve_level(r, dh, child->ids, child->num_ids, child->pairs, child->num_pairs, radii, level + 1, max_level, dt / 3, marked, lists);
         }
     }
-    level_wise_interaction_kick(r, dh, pairs, num_pairs, radii, level, max_level, dt / 2);
-    return 1;
+    level_wise_interaction_kick(r, dh, pairs, num_pairs, radii, level, max_level, 0.5*dt);
 }
 
-static int evolve(struct reb_simulation* r, struct reb_particle* dh,
-        const double* radii, unsigned int max_level, double dt){
-    if (r->N <= 1){return 1;}
-    int* marked = NULL;
-    struct SyMBA_LevelLists* lists = NULL;
-    if (max_level){
-        marked = calloc(r->N, sizeof(*marked));
-        lists = calloc(max_level, sizeof(*lists));
-    }
-    const int ok = evolve_level(r, dh, NULL, r->N - 1, NULL, 0,
-            radii, 0, max_level, dt, marked, lists);
+static void evolve(struct reb_simulation* r, struct reb_particle* dh, const double* radii, unsigned int max_level, double dt){
+    if (r->N <= 1){return;}
+    int* marked = calloc(r->N, sizeof(int));
+    struct SyMBA_LevelLists* lists = calloc(max_level, sizeof(struct SyMBA_LevelLists));
+    evolve_level(r, dh, NULL, r->N - 1, NULL, 0, radii, 0, max_level, dt, marked, lists);
     for (unsigned int level = 0; level < max_level; level++){
         free(lists[level].ids);
         free(lists[level].pairs);
     }
     free(lists);
     free(marked);
-    return ok;
 }
 
-static void symba_step(struct reb_simulation* r, void* state){
+void reb_integrator_symba_step(struct reb_simulation* r, void* state){
     const struct reb_integrator_symba_state* s = state;
 
     if (!s || s->levels == 0 || !(s->r_outer > 0.0) || !isfinite(s->r_outer) ||
@@ -256,27 +268,18 @@ static void symba_step(struct reb_simulation* r, void* state){
     radii[0] = s->r_outer;
     for(unsigned int i = 1; i < s->levels; i++){
         radii[i] = radii[i - 1] / s->ratio;
-        // very rare case, just to prevent underflow
-        if (!(radii[i] > 0.0 && radii[i] < radii[i-1])){
-            fail_step(r, "Shell radii must remain positive and strictly decreasing.");
-            goto cleanup;
-        }
     }
 
     const double dt = r->dt;
 
     reb_transformations_inertial_to_democraticheliocentric_posvel(r->particles, dh_particles, n, n);
 
-    sun_drift(r, dh_particles, dt / 2);
+    sun_drift(r, dh_particles,0.5*dt);
 
-    if (!evolve(r, dh_particles, radii, s->levels - 1, dt)){
-        fail_step(r, "Could not allocate SyMBA encounter lists.");
-        goto cleanup;
-    }
+    evolve(r, dh_particles, radii, s->levels - 1, dt);
 
     sun_drift(r, dh_particles, 0.5*dt);
 
-    // Advance the barycenter, corresponding to the operation on Q[0] in Python.
     reb_integrator_whfast_com_step(r, dh_particles, dt);
 
     reb_transformations_democraticheliocentric_to_inertial_posvel(r->particles, dh_particles, n, n);
@@ -284,35 +287,7 @@ static void symba_step(struct reb_simulation* r, void* state){
     r->t += dt;
     r->dt_last_done = dt;
 
-
-cleanup:
     free(radii);
     free(dh_particles);
-
-    return;
 }
 
-static const struct reb_binarydata_field_descriptor fields[] = {
-    {
-        "Number of levels including level zero.", REB_UINT,
-        "levels", offsetof(struct reb_integrator_symba_state, levels), 0, 0, 0
-    },
-    {
-        "Outermost radius in simulation length units.", REB_DOUBLE,
-        "r_outer", offsetof(struct reb_integrator_symba_state, r_outer), 0, 0, 0
-    },
-    {
-        "Ratio of successive radii.", REB_DOUBLE,
-        "ratio", offsetof(struct reb_integrator_symba_state, ratio), 0, 0, 0
-    },
-    {0},
-};
-
-
-const struct reb_integrator reb_integrator_symba = {
-    .documentation = "SyMBA with geometric shells and three substeps per level.",
-    .step = symba_step,
-    .create = create_symba_state,
-    .free = free,
-    .field_descriptor_list = fields,
-};
